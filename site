@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dan's Dumb Adventure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #f7f4ef;
+    color: #1a1a1a;
+    font-family: 'PT Serif', Georgia, serif;
+    font-size: 16px;
+    line-height: 1.7;
+  }
+
+  nav {
+    padding: 22px 40px;
+    display: flex;
+    align-items: baseline;
+    gap: 28px;
+    border-bottom: 1px solid #1a1a1a;
+  }
+  .site-title {
+    font-size: 20px;
+    font-weight: 700;
+    font-style: italic;
+    margin-right: auto;
+  }
+  .nav-link {
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    color: #999;
+    border-bottom: 1px solid transparent;
+    padding-bottom: 1px;
+    text-decoration: none;
+  }
+  .nav-link:hover { color: #1a1a1a; }
+  .nav-link.active { color: #1a1a1a; border-bottom-color: #1a1a1a; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* MAP */
+  #map {
+    width: 100%;
+    height: 440px;
+    border-bottom: 1px solid #1a1a1a;
+  }
+  .leaflet-tile { filter: grayscale(25%) sepia(8%); }
+
+  /* ENTRIES */
+  .entries {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 40px 60px;
+  }
+  .entry {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    padding: 44px 0;
+    border-bottom: 1px solid #d8d4cc;
+  }
+  .entry:last-child { border-bottom: none; }
+  .entry:nth-child(even) .entry-photos { order: -1; }
+
+  .entry-meta {
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #999;
+    margin-bottom: 10px;
+  }
+  .entry-title {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 14px;
+  }
+  .entry-body {
+    font-size: 15px;
+    line-height: 1.85;
+    color: #3a3a3a;
+  }
+  .entry-body p + p { margin-top: 12px; }
+
+  .entry-photos { display: grid; gap: 3px; }
+  .entry-photos.count-1 { grid-template-columns: 1fr; }
+  .entry-photos.count-2 { grid-template-columns: 1fr 1fr; }
+  .entry-photos.count-3 { grid-template-columns: 1fr 1fr; }
+  .entry-photos.count-3 .photo:first-child { grid-column: 1 / -1; }
+
+  .photo {
+    background: #ddd9d0;
+    overflow: hidden;
+    position: relative;
+  }
+  .photo::before { content: ''; display: block; padding-top: 72%; }
+  .photo img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .photo-caption-wrap {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: linear-gradient(transparent, rgba(0,0,0,0.42));
+    padding: 20px 10px 8px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .photo:hover .photo-caption-wrap { opacity: 1; }
+  .photo-caption { color: #f0ede8; font-size: 12px; font-style: italic; line-height: 1.4; }
+
+  /* ARCHIVE */
+  .archive-bar {
+    padding: 24px 40px 18px;
+    border-bottom: 1px solid #d8d4cc;
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #999;
+  }
+  .archive-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding: 3px;
+  }
+  .archive-cell {
+    background: #ddd9d0;
+    aspect-ratio: 1;
+    overflow: hidden;
+    position: relative;
+    cursor: pointer;
+  }
+  .archive-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .archive-cell:hover .archive-overlay { opacity: 1; }
+  .archive-overlay {
+    position: absolute; inset: 0;
+    background: rgba(26,26,26,0.48);
+    opacity: 0; transition: opacity 0.15s;
+    display: flex; align-items: flex-end; padding: 10px;
+  }
+  .archive-caption { color: #f0ede8; font-size: 12px; font-style: italic; line-height: 1.4; }
+
+  .empty-state {
+    padding: 60px 40px;
+    text-align: center;
+    color: #aaa;
+    font-style: italic;
+    font-size: 15px;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="site-title">Dan's Dumb Adventure</span>
+  <a class="nav-link active" onclick="show('home',this)" href="#">Home</a>
+  <a class="nav-link" onclick="show('photos',this)" href="#">Photos</a>
+</nav>
+
+<div class="page active" id="page-home">
+  <div id="map"></div>
+  <div class="entries" id="entries-container">
+    <div class="empty-state">No entries yet. Hit the road.</div>
+  </div>
+</div>
+
+<div class="page" id="page-photos">
+  <div class="archive-bar">All Photos — <span id="photo-count">0</span> so far</div>
+  <div class="archive-grid" id="archive-grid">
+    <div class="empty-state" style="grid-column:1/-1">No photos yet.</div>
+  </div>
+</div>
+
+<script>
+// ── MAP ──────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true, scrollWheelZoom: false });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+  maxZoom: 18, opacity: 0.85
+}).addTo(map);
+map.on('click', () => map.scrollWheelZoom.enable());
+map.on('mouseout', () => map.scrollWheelZoom.disable());
+
+function parseGPX(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const tracks = [];
+  doc.querySelectorAll('trk').forEach(trk => {
+    trk.querySelectorAll('trkseg').forEach(seg => {
+      const pts = [];
+      seg.querySelectorAll('trkpt').forEach(pt => {
+        const la = parseFloat(pt.getAttribute('lat'));
+        const lo = parseFloat(pt.getAttribute('lon'));
+        if (!isNaN(la) && !isNaN(lo)) pts.push([la, lo]);
+      });
+      if (pts.length) tracks.push(pts);
+    });
+  });
+  doc.querySelectorAll('rte').forEach(rte => {
+    const pts = [];
+    rte.querySelectorAll('rtept').forEach(pt => {
+      const la = parseFloat(pt.getAttribute('lat'));
+      const lo = parseFloat(pt.getAttribute('lon'));
+      if (!isNaN(la) && !isNaN(lo)) pts.push([la, lo]);
+    });
+    if (pts.length) tracks.push(pts);
+  });
+  return tracks;
+}
+
+function loadGPX(path, color, weight, dash) {
+  return fetch(path + '?v=' + Date.now())
+    .then(r => { if (!r.ok) throw new Error(); return r.text(); })
+    .then(text => {
+      const segs = parseGPX(text);
+      return segs.map(pts => L.polyline(pts, {
+        color, weight, opacity: 0.9,
+        dashArray: dash || null,
+        lineJoin: 'round', lineCap: 'round'
+      }).addTo(map));
+    });
+}
+
+const allBounds = [];
+const routeP = loadGPX('gpx/route.gpx', '#1a1a1a', 2, '5,4')
+  .then(pls => pls.forEach(p => allBounds.push(p.getBounds())))
+  .catch(() => {});
+const tracksP = loadGPX('gpx/tracks.gpx', '#1a1a1a', 3)
+  .then(pls => pls.forEach(p => allBounds.push(p.getBounds())))
+  .catch(() => {});
+
+Promise.all([routeP, tracksP]).then(() => {
+  if (allBounds.length) {
+    let b = allBounds[0];
+    allBounds.forEach(bb => { b = b.extend(bb); });
+    map.fitBounds(b, { padding: [32, 32] });
+  } else {
+    map.setView([38.5, -97], 4);
+  }
+});
+
+// ── CONTENT FROM data.json ────────────────────────────
+fetch('data.json?v=' + Date.now())
+  .then(r => r.json())
+  .then(data => {
+    renderEntries(data.entries || []);
+    renderArchive(data.photos || []);
+  })
+  .catch(() => {});
+
+function renderEntries(entries) {
+  const container = document.getElementById('entries-container');
+  if (!entries.length) return;
+  container.innerHTML = '';
+  entries.forEach(e => {
+    const photoCount = Math.min(e.photos ? e.photos.length : 0, 3);
+    const countClass = photoCount > 0 ? 'count-' + photoCount : 'count-0';
+
+    let photosHTML = '';
+    if (photoCount > 0) {
+      photosHTML = `<div class="entry-photos ${countClass}">` +
+        e.photos.slice(0, 3).map(p => `
+          <div class="photo">
+            <img src="${p.src}" alt="${p.caption || ''}">
+            <div class="photo-caption-wrap">
+              <div class="photo-caption">${p.caption || ''}</div>
+            </div>
+          </div>`).join('') +
+        `</div>`;
+    }
+
+    const bodyHTML = e.body.split('\n').filter(l => l.trim())
+      .map(l => `<p>${l}</p>`).join('');
+
+    container.innerHTML += `
+      <div class="entry">
+        <div class="entry-text">
+          <div class="entry-meta">${e.date} &nbsp;·&nbsp; ${e.location}</div>
+          <h2 class="entry-title">${e.title}</h2>
+          <div class="entry-body">${bodyHTML}</div>
+        </div>
+        ${photosHTML}
+      </div>`;
+  });
+}
+
+function renderArchive(photos) {
+  const grid = document.getElementById('archive-grid');
+  const count = document.getElementById('photo-count');
+  if (!photos.length) return;
+  count.textContent = photos.length;
+  grid.innerHTML = photos.map(p => `
+    <div class="archive-cell">
+      <img src="${p.src}" alt="${p.caption || ''}">
+      <div class="archive-overlay">
+        <div class="archive-caption">${p.caption || ''} · ${p.date || ''}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── NAV ──────────────────────────────────────────────
+function show(id, el) {
+  event.preventDefault();
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'home') setTimeout(() => map.invalidateSize(), 10);
+}
+</script>
+</body>
+</html>
